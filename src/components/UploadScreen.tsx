@@ -45,7 +45,7 @@ export function UploadScreen({
               <span>Your chat story, unwrapped</span>
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight text-[#2b2438] sm:text-3xl">
-              WhatsApp &amp; Insta Wrapped of the Year
+              What&apos;s App &amp; Insta Wrapped
             </h1>
             <p className="mt-1.5 text-sm text-[#615674]">
               Turn any 1-on-1 WhatsApp or Instagram chat export into a cute, swipeable recap.
