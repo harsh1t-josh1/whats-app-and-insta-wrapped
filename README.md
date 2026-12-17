@@ -1,6 +1,6 @@
-# WhatsApp Wrapped 💬✨
+# WhatsApp & Insta Wrapped of the Year 💬✨
 
-Turn any exported 1-on-1 WhatsApp chat into a cute, story-style recap — **100% in your browser**.
+Turn any exported 1-on-1 WhatsApp or Instagram chat into a cute, story-style recap — **100% in your browser**.
 
 ## Screenshots (Demo Chat)
 

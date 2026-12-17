@@ -44,8 +44,8 @@ export function UploadScreen({
               <Sparkles className="h-3.5 w-3.5" />
               <span>Your chat story, unwrapped</span>
             </div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-[#2b2438]">
-              WhatsApp Wrapped
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#2b2438] sm:text-3xl">
+              WhatsApp &amp; Insta Wrapped of the Year
             </h1>
             <p className="mt-1.5 text-sm text-[#615674]">
               Turn any 1-on-1 WhatsApp or Instagram chat export into a cute, swipeable recap.

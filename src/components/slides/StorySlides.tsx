@@ -87,7 +87,7 @@ export function IntroSlide({ stats }: SlideProps) {
         transition={{ type: 'spring', stiffness: 220, damping: 18 }}
         className="mb-5 rounded-full bg-white/75 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-pink-700 shadow-xs"
       >
-        WhatsApp Wrapped
+        WhatsApp &amp; Insta Wrapped of the Year
       </motion.div>
 
       <motion.h2
@@ -582,11 +582,11 @@ export const SummarySlide = forwardRef<HTMLDivElement, SummarySlideProps>(
           ref={ref}
           className="rounded-3xl bg-gradient-to-br from-[#ffe2f0] via-[#fff2e2] to-[#e4f0ff] p-5 shadow-lg border border-white"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-fuchsia-700">
-              WhatsApp Wrapped
+              WhatsApp &amp; Insta Wrapped of the Year
             </span>
-            <span className="text-[11px] font-bold text-[#6f6384]">
+            <span className="shrink-0 text-[11px] font-bold text-[#6f6384]">
               {formatDateShort(stats.dateRange.start)} – {formatDateShort(stats.dateRange.end)}
             </span>
           </div>
