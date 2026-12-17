@@ -167,8 +167,8 @@ export function parseInstagramHtml(
   // containing sender, content, and timestamp ("Sep 01, 2025 8:15 am").
   const parts = rawHtml.split(/<div[^>]*class="[^"]*_a6-g[^"]*"[^>]*>/i);
 
-  const senderRe = /<div[^>]*class="[^"]*_a6-h[^"]*"[^>]*>([\s\S]*?)<\/div>/i;
-  const contentRe = /<div[^>]*class="[^"]*_a6-p[^"]*"[^>]*>([\s\S]*?)<\/div>/i;
+  const senderRe = /<(?:div|h2)[^>]*class="[^"]*_a6-h[^"]*"[^>]*>([\s\S]*?)<\/(?:div|h2)>/i;
+  const contentRe = /<div[^>]*class="[^"]*_a6-p[^"]*"[^>]*>([\s\S]*?)<div[^>]*class="[^"]*_a6-o[^"]*"/i;
   const timeRe = /<div[^>]*class="[^"]*_a6-o[^"]*"[^>]*>([\s\S]*?)<\/div>/i;
 
   const messages: ChatMessage[] = [];
