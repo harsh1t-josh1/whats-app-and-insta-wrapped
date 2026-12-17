@@ -20,7 +20,7 @@ export function UploadScreen({
 }: UploadScreenProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [platform, setPlatform] = useState<'android' | 'iphone'>('android');
+  const [platform, setPlatform] = useState<'android' | 'iphone' | 'instagram'>('android');
 
   const handleFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -48,7 +48,7 @@ export function UploadScreen({
               WhatsApp Wrapped
             </h1>
             <p className="mt-1.5 text-sm text-[#615674]">
-              Turn any 1-on-1 chat export into a cute, swipeable recap.
+              Turn any 1-on-1 WhatsApp or Instagram chat export into a cute, swipeable recap.
             </p>
           </div>
 
@@ -90,7 +90,7 @@ export function UploadScreen({
             <input
               ref={inputRef}
               type="file"
-              accept=".txt,.zip"
+              accept=".txt,.zip,.json,.html,.htm"
               className="hidden"
               onChange={(e) => handleFiles(e.target.files)}
             />
@@ -98,7 +98,7 @@ export function UploadScreen({
               <Upload className="h-5 w-5" />
             </div>
             <p className="text-sm font-bold text-[#2b2438]">
-              {isLoading ? progress?.stage ?? 'Reading your chat...' : 'Drop your chat .txt or .zip here'}
+              {isLoading ? progress?.stage ?? 'Reading your chat...' : 'Drop your .txt, .zip, .json, or .html'}
             </p>
             {isLoading && progress ? (
               <div className="mt-3 w-full">
@@ -179,6 +179,17 @@ export function UploadScreen({
                 >
                   iPhone
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setPlatform('instagram')}
+                  className={`cursor-pointer rounded-full px-2.5 py-0.5 transition ${
+                    platform === 'instagram'
+                      ? 'bg-white text-[#2b2438] shadow-xs'
+                      : 'text-[#6a5f7e]'
+                  }`}
+                >
+                  Instagram
+                </button>
               </div>
             </div>
 
@@ -188,11 +199,17 @@ export function UploadScreen({
                 <li>Tap <strong>Export chat</strong> → choose <strong>Without media</strong></li>
                 <li>Save or share the <code>.txt</code> / <code>.zip</code> and drop it above</li>
               </ol>
-            ) : (
+            ) : platform === 'iphone' ? (
               <ol className="space-y-1 text-xs text-[#5d5270] list-decimal list-inside">
                 <li>Open the chat → tap the <strong>contact name</strong> at the top</li>
                 <li>Scroll down → tap <strong>Export Chat</strong> → <strong>Without Media</strong></li>
                 <li>Save the <code>.zip</code> to Files and upload it above</li>
+              </ol>
+            ) : (
+              <ol className="space-y-1 text-xs text-[#5d5270] list-decimal list-inside">
+                <li>Instagram → <strong>Accounts Center</strong> → <strong>Your information and permissions</strong></li>
+                <li>Tap <strong>Download your information</strong> → select <strong>Messages</strong> (JSON or HTML)</li>
+                <li>Upload <code>message_1.json</code>, <code>message_1.html</code>, or the <code>.zip</code> above</li>
               </ol>
             )}
           </div>

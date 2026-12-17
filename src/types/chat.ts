@@ -9,7 +9,7 @@ export interface ChatMessage {
 export interface ParsedChat {
   participants: [string, string];
   messages: ChatMessage[];
-  format: 'android' | 'iphone';
+  format: 'android' | 'iphone' | 'instagram-json' | 'instagram-html';
   dateOrder: 'DMY' | 'MDY';
 }
 

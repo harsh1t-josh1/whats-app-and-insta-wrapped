@@ -298,10 +298,14 @@ export function parseWhatsAppChat(
   };
 }
 
+export type ChatFileKind = 'whatsapp-txt' | 'instagram-json' | 'instagram-html';
+
 /**
- * Read a .txt or .zip file (up to 50 MB) entirely in the browser and return the chat text.
+ * Read a .txt, .json, .html, or .zip file (up to 50 MB) entirely in the browser.
  */
-export async function readChatFile(file: File): Promise<string> {
+export async function readChatFileWithKind(
+  file: File
+): Promise<{ text: string; kind: ChatFileKind }> {
   if (file.size > MAX_FILE_SIZE_BYTES) {
     throw new ChatParseError(
       'FILE_TOO_LARGE',
@@ -312,36 +316,61 @@ export async function readChatFile(file: File): Promise<string> {
   const name = file.name.toLowerCase();
 
   if (name.endsWith('.txt')) {
-    return file.text();
+    return { text: await file.text(), kind: 'whatsapp-txt' };
+  }
+  if (name.endsWith('.json')) {
+    return { text: await file.text(), kind: 'instagram-json' };
+  }
+  if (name.endsWith('.html') || name.endsWith('.htm')) {
+    return { text: await file.text(), kind: 'instagram-html' };
   }
 
   if (name.endsWith('.zip')) {
     const buffer = await file.arrayBuffer();
     const zip = await JSZip.loadAsync(buffer);
-    const txtEntries = Object.values(zip.files).filter(
-      (entry) =>
-        !entry.dir &&
-        entry.name.toLowerCase().endsWith('.txt') &&
-        !entry.name.startsWith('__MACOSX/')
+    const entries = Object.values(zip.files).filter(
+      (entry) => !entry.dir && !entry.name.startsWith('__MACOSX/')
     );
 
-    if (txtEntries.length === 0) {
-      throw new ChatParseError(
-        'EMPTY_ZIP',
-        'No .txt chat file was found inside this .zip archive.'
-      );
+    const txtEntries = entries.filter((e) => e.name.toLowerCase().endsWith('.txt'));
+    if (txtEntries.length > 0) {
+      const preferred =
+        txtEntries.find((e) => e.name.toLowerCase().endsWith('_chat.txt')) ??
+        txtEntries.find((e) => e.name.toLowerCase().includes('whatsapp')) ??
+        txtEntries[0];
+      return { text: await preferred.async('string'), kind: 'whatsapp-txt' };
     }
 
-    const preferred =
-      txtEntries.find((e) => e.name.toLowerCase().endsWith('_chat.txt')) ??
-      txtEntries.find((e) => e.name.toLowerCase().includes('whatsapp')) ??
-      txtEntries[0];
+    const jsonEntries = entries.filter((e) => e.name.toLowerCase().endsWith('.json'));
+    if (jsonEntries.length > 0) {
+      const preferred =
+        jsonEntries.find((e) => /message_1\.json$/i.test(e.name)) ?? jsonEntries[0];
+      return { text: await preferred.async('string'), kind: 'instagram-json' };
+    }
 
-    return preferred.async('string');
+    const htmlEntries = entries.filter((e) => /\.html?$/i.test(e.name));
+    if (htmlEntries.length > 0) {
+      const preferred =
+        htmlEntries.find((e) => /message_1\.html?$/i.test(e.name)) ?? htmlEntries[0];
+      return { text: await preferred.async('string'), kind: 'instagram-html' };
+    }
+
+    throw new ChatParseError(
+      'EMPTY_ZIP',
+      'No .txt, .json, or .html chat file was found inside this .zip archive.'
+    );
   }
 
   throw new ChatParseError(
     'UNSUPPORTED_FILE',
-    'Please upload a .txt or .zip WhatsApp chat export.'
+    'Please upload a .txt, .zip, .json, or .html chat export.'
   );
+}
+
+/**
+ * Read a .txt or .zip file (up to 50 MB) entirely in the browser and return the chat text.
+ */
+export async function readChatFile(file: File): Promise<string> {
+  const { text } = await readChatFileWithKind(file);
+  return text;
 }

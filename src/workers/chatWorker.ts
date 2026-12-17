@@ -1,4 +1,11 @@
-import { ChatParseError, parseWhatsAppChat, readChatFile, type ChatParseErrorCode } from '../lib/parser';
+import {
+  ChatParseError,
+  parseWhatsAppChat,
+  readChatFileWithKind,
+  type ChatFileKind,
+  type ChatParseErrorCode,
+} from '../lib/parser';
+import { parseInstagramHtml, parseInstagramJson } from '../lib/instagramParser';
 import { computeChatStats } from '../lib/stats';
 import type { ChatStats } from '../types/chat';
 
@@ -20,20 +27,30 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 
   try {
     let rawText: string;
+    let kind: ChatFileKind = 'whatsapp-txt';
 
     if (payload.type === 'PROCESS_FILE') {
       const isZip = payload.file.name.toLowerCase().endsWith('.zip');
       postProgress(5, isZip ? 'Unzipping chat archive...' : 'Reading chat file...');
-      rawText = await readChatFile(payload.file);
+      const result = await readChatFileWithKind(payload.file);
+      rawText = result.text;
+      kind = result.kind;
       postProgress(25, 'Parsing messages...');
     } else {
       postProgress(15, 'Parsing messages...');
       rawText = payload.text;
     }
 
-    const parsed = parseWhatsAppChat(rawText, (frac) => {
+    const onParseProgress = (frac: number) => {
       postProgress(25 + frac * 40, 'Parsing messages...');
-    });
+    };
+
+    const parsed =
+      kind === 'instagram-json'
+        ? parseInstagramJson(rawText, onParseProgress)
+        : kind === 'instagram-html'
+          ? parseInstagramHtml(rawText, onParseProgress)
+          : parseWhatsAppChat(rawText, onParseProgress);
 
     postProgress(65, 'Crunching your stats...');
     const stats = computeChatStats(parsed, (frac) => {
@@ -52,7 +69,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     } else {
       self.postMessage({
         type: 'ERROR',
-        message: 'Something went wrong while reading this file. Please try another .txt or .zip export.',
+        message: 'Something went wrong while reading this file. Please try another .txt, .zip, .json, or .html export.',
       } satisfies WorkerResponse);
     }
   }
