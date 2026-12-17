@@ -71,7 +71,7 @@ Export chat (.txt or .zip, without media)
 
 ## Local Setup & Tests
 
-Requires **Node.js 20+** (see `.nvmrc`).
+Requires **Node.js 24+** (see `.nvmrc` and `package.json` `engines`).
 
 ```bash
 # Install dependencies
@@ -86,6 +86,18 @@ npm test
 # Type-check and build for production
 npm run build
 ```
+
+---
+
+## Deploying to Vercel
+
+1. Import the `whatsapp-wrapped` repository in [Vercel](https://vercel.com/new).
+2. Confirm the Vite project settings:
+   - **Framework Preset:** `Vite`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+   - **Node.js Version:** `24.x`
+3. Click **Deploy** (no environment variables are required).
 
 ---
 
