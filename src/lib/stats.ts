@@ -101,6 +101,7 @@ function classifyChronotype(hours: number[], peakHour: number): Chronotype {
 }
 
 function extractEmojis(text: string, segmenter: Intl.Segmenter): string[] {
+  if (!EMOJI_RE.test(text)) return [];
   const emojis: string[] = [];
   for (const { segment } of segmenter.segment(text)) {
     if (EMOJI_RE.test(segment)) {
@@ -164,7 +165,10 @@ function computeLongestStreak(sortedDateKeys: string[]): {
 /**
  * Compute all Wrapped statistics for a parsed two-person chat.
  */
-export function computeChatStats(parsed: ParsedChat): ChatStats {
+export function computeChatStats(
+  parsed: ParsedChat,
+  onProgress?: (fraction: number) => void
+): ChatStats {
   const { participants, messages } = parsed;
   const [p1, p2] = participants;
 
@@ -193,7 +197,12 @@ export function computeChatStats(parsed: ParsedChat): ChatStats {
   let longestWait: LongestWait | null = null;
   let prevMsg: ChatMessage | null = null;
 
-  for (const msg of messages) {
+  const totalMsgs = messages.length;
+  for (let i = 0; i < totalMsgs; i++) {
+    if (onProgress && i % 25000 === 0) {
+      onProgress(i / totalMsgs);
+    }
+    const msg = messages[i];
     const sender = msg.sender;
     messageCounts[sender] = (messageCounts[sender] ?? 0) + 1;
 
@@ -245,6 +254,8 @@ export function computeChatStats(parsed: ParsedChat): ChatStats {
 
     prevMsg = msg;
   }
+
+  if (onProgress) onProgress(1);
 
   const start = messages[0].timestamp;
   const end = messages[messages.length - 1].timestamp;

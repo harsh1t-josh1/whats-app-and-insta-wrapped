@@ -8,6 +8,7 @@ interface UploadScreenProps {
   onTryDemo: () => void;
   error: { message: string; isGroup?: boolean } | null;
   isLoading: boolean;
+  progress: { percent: number; stage: string } | null;
 }
 
 export function UploadScreen({
@@ -15,6 +16,7 @@ export function UploadScreen({
   onTryDemo,
   error,
   isLoading,
+  progress,
 }: UploadScreenProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -96,11 +98,25 @@ export function UploadScreen({
               <Upload className="h-5 w-5" />
             </div>
             <p className="text-sm font-bold text-[#2b2438]">
-              {isLoading ? 'Reading your chat...' : 'Drop your chat .txt or .zip here'}
+              {isLoading ? progress?.stage ?? 'Reading your chat...' : 'Drop your chat .txt or .zip here'}
             </p>
-            <p className="mt-1 text-xs text-[#736788]">
-              or tap to browse files (export without media)
-            </p>
+            {isLoading && progress ? (
+              <div className="mt-3 w-full">
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-purple-100">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-pink-400 to-violet-500 transition-all duration-200"
+                    style={{ width: `${Math.max(6, progress.percent)}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 text-xs font-bold text-violet-700">
+                  {progress.percent}%
+                </p>
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-[#736788]">
+                or tap to browse files (up to 50 MB, without media)
+              </p>
+            )}
           </div>
 
           {/* Error / Group Chat Banner */}

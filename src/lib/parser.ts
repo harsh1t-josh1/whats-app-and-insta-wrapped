@@ -1,8 +1,11 @@
 import JSZip from 'jszip';
 import type { ChatMessage, ParsedChat } from '../types/chat';
 
+export const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+
 export type ChatParseErrorCode =
   | 'UNSUPPORTED_FILE'
+  | 'FILE_TOO_LARGE'
   | 'EMPTY_ZIP'
   | 'EMPTY_OR_UNPARSEABLE'
   | 'GROUP_CHAT'
@@ -89,18 +92,40 @@ function matchHeader(line: string): RawLineMatch | null {
   return null;
 }
 
-function detectDateOrder(matches: RawLineMatch[]): 'DMY' | 'MDY' {
+function detectDateOrderFromRaw(rawText: string): {
+  dateOrder: 'DMY' | 'MDY';
+  format: 'android' | 'iphone' | null;
+} {
   let dmyEvidence = false;
   let mdyEvidence = false;
+  let format: 'android' | 'iphone' | null = null;
+  let scannedHeaders = 0;
 
-  for (const m of matches) {
+  let pos = 0;
+  const len = rawText.length;
+  while (pos < len && scannedHeaders < 1000) {
+    const nextNl = rawText.indexOf('\n', pos);
+    const end = nextNl === -1 ? len : nextNl;
+    const line = cleanLine(rawText.slice(pos, end));
+    pos = end + 1;
+
+    const m = matchHeader(line);
+    if (!m) continue;
+    if (!format) format = m.format;
+    scannedHeaders += 1;
+
     const [p1, p2] = m.dateStr.split(/[/.-]/).map(Number);
     if (p1 > 12 && p2 <= 12) dmyEvidence = true;
     if (p2 > 12 && p1 <= 12) mdyEvidence = true;
+
+    if (dmyEvidence && !mdyEvidence) break;
+    if (mdyEvidence && !dmyEvidence) break;
   }
 
-  if (mdyEvidence && !dmyEvidence) return 'MDY';
-  return 'DMY';
+  return {
+    dateOrder: mdyEvidence && !dmyEvidence ? 'MDY' : 'DMY',
+    format,
+  };
 }
 
 function parseTimestamp(dateStr: string, timeStr: string, dateOrder: 'DMY' | 'MDY'): Date | null {
@@ -149,36 +174,45 @@ function isSystemMessage(text: string): boolean {
 
 /**
  * Parse raw WhatsApp exported chat text into structured messages.
+ * Streams line-by-line via indexOf to handle large (up to 50 MB) exports efficiently.
  */
-export function parseWhatsAppChat(rawText: string): ParsedChat {
-  const lines = rawText.split('\n').map(cleanLine);
+export function parseWhatsAppChat(
+  rawText: string,
+  onProgress?: (fraction: number) => void
+): ParsedChat {
+  const { dateOrder, format } = detectDateOrderFromRaw(rawText);
 
-  // First pass: collect header matches to auto-detect DD/MM vs MM/DD and format
-  const headerMatches: RawLineMatch[] = [];
-  for (const line of lines) {
-    const m = matchHeader(line);
-    if (m) headerMatches.push(m);
-  }
-
-  if (headerMatches.length === 0) {
+  if (!format) {
     throw new ChatParseError(
       'EMPTY_OR_UNPARSEABLE',
       "We couldn't find any WhatsApp messages in this file. Make sure it's an exported .txt or .zip chat without media."
     );
   }
 
-  const dateOrder = detectDateOrder(headerMatches);
-  const format = headerMatches[0].format;
-
   const messages: ChatMessage[] = [];
   let lastWasSystem = false;
+  let needsSort = false;
+  let prevTime = -Infinity;
 
-  for (const line of lines) {
+  const totalLen = rawText.length;
+  let pos = 0;
+  let lineCount = 0;
+
+  while (pos < totalLen) {
+    const nextNl = rawText.indexOf('\n', pos);
+    const end = nextNl === -1 ? totalLen : nextNl;
+    const line = cleanLine(rawText.slice(pos, end));
+    pos = end + 1;
+    lineCount += 1;
+
+    if (onProgress && lineCount % 25000 === 0) {
+      onProgress(Math.min(1, pos / totalLen));
+    }
+
     const header = matchHeader(line);
     if (header) {
       const senderMatch = header.rest.match(SENDER_MSG_RE);
       if (!senderMatch) {
-        // System message without "Sender: text"
         lastWasSystem = true;
         continue;
       }
@@ -197,6 +231,10 @@ export function parseWhatsAppChat(rawText: string): ParsedChat {
         continue;
       }
 
+      const timeMs = timestamp.getTime();
+      if (timeMs < prevTime) needsSort = true;
+      prevTime = timeMs;
+
       lastWasSystem = false;
       messages.push({
         timestamp,
@@ -206,13 +244,14 @@ export function parseWhatsAppChat(rawText: string): ParsedChat {
         isDeleted: isDeletedText(text),
       });
     } else if (messages.length > 0 && !lastWasSystem && line.trim() !== '') {
-      // Multi-line continuation of the previous user message
       const prev = messages[messages.length - 1];
       prev.text = `${prev.text}\n${line}`;
       prev.isMedia = false;
       prev.isDeleted = false;
     }
   }
+
+  if (onProgress) onProgress(1);
 
   if (messages.length === 0) {
     throw new ChatParseError(
@@ -221,7 +260,17 @@ export function parseWhatsAppChat(rawText: string): ParsedChat {
     );
   }
 
-  const uniqueSenders = Array.from(new Set(messages.map((m) => m.sender)));
+  const senderSet = new Set<string>();
+  for (let i = 0; i < messages.length; i++) {
+    senderSet.add(messages[i].sender);
+    if (senderSet.size > 2) break;
+  }
+
+  // Count full unique senders if > 2 for accurate error message
+  const uniqueSenders =
+    senderSet.size > 2
+      ? Array.from(new Set(messages.map((m) => m.sender)))
+      : Array.from(senderSet);
 
   if (uniqueSenders.length > 2) {
     throw new ChatParseError(
@@ -237,8 +286,9 @@ export function parseWhatsAppChat(rawText: string): ParsedChat {
     );
   }
 
-  // Ensure chronological order
-  messages.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+  if (needsSort) {
+    messages.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+  }
 
   return {
     participants: [uniqueSenders[0], uniqueSenders[1]],
@@ -249,9 +299,16 @@ export function parseWhatsAppChat(rawText: string): ParsedChat {
 }
 
 /**
- * Read a .txt or .zip file entirely in the browser and return the chat text.
+ * Read a .txt or .zip file (up to 50 MB) entirely in the browser and return the chat text.
  */
 export async function readChatFile(file: File): Promise<string> {
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    throw new ChatParseError(
+      'FILE_TOO_LARGE',
+      'This file is larger than 50 MB. Please export the chat without media and try again.'
+    );
+  }
+
   const name = file.name.toLowerCase();
 
   if (name.endsWith('.txt')) {
@@ -259,7 +316,8 @@ export async function readChatFile(file: File): Promise<string> {
   }
 
   if (name.endsWith('.zip')) {
-    const zip = await JSZip.loadAsync(file);
+    const buffer = await file.arrayBuffer();
+    const zip = await JSZip.loadAsync(buffer);
     const txtEntries = Object.values(zip.files).filter(
       (entry) =>
         !entry.dir &&
@@ -274,7 +332,6 @@ export async function readChatFile(file: File): Promise<string> {
       );
     }
 
-    // Prefer _chat.txt (iOS) or WhatsApp Chat... (Android)
     const preferred =
       txtEntries.find((e) => e.name.toLowerCase().endsWith('_chat.txt')) ??
       txtEntries.find((e) => e.name.toLowerCase().includes('whatsapp')) ??

@@ -1,48 +1,76 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { UploadScreen } from './components/UploadScreen';
 import { StoryPlayer } from './components/StoryPlayer';
-import { ChatParseError, parseWhatsAppChat, readChatFile } from './lib/parser';
-import { computeChatStats } from './lib/stats';
 import { DEMO_CHAT_TEXT } from './sample/demoChat';
 import type { ChatStats } from './types/chat';
+import type { WorkerRequest, WorkerResponse } from './workers/chatWorker';
 
 export function App() {
   const [stats, setStats] = useState<ChatStats | null>(null);
   const [error, setError] = useState<{ message: string; isGroup?: boolean } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [progress, setProgress] = useState<{ percent: number; stage: string } | null>(null);
+  const workerRef = useRef<Worker | null>(null);
 
-  const processChatText = (rawText: string) => {
-    const parsed = parseWhatsAppChat(rawText);
-    const computed = computeChatStats(parsed);
-    setStats(computed);
-    setError(null);
-  };
+  useEffect(() => {
+    return () => {
+      workerRef.current?.terminate();
+      workerRef.current = null;
+    };
+  }, []);
 
-  const handleFileSelected = async (file: File) => {
+  const runInWorker = (request: WorkerRequest) => {
+    workerRef.current?.terminate();
+    const worker = new Worker(new URL('./workers/chatWorker.ts', import.meta.url), {
+      type: 'module',
+    });
+    workerRef.current = worker;
+
     setIsLoading(true);
     setError(null);
-    try {
-      const text = await readChatFile(file);
-      processChatText(text);
-    } catch (err) {
-      if (err instanceof ChatParseError) {
+    setProgress({ percent: 5, stage: 'Starting...' });
+
+    worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+      const msg = event.data;
+      if (msg.type === 'PROGRESS') {
+        setProgress({ percent: msg.percent, stage: msg.stage });
+      } else if (msg.type === 'SUCCESS') {
+        setStats(msg.stats);
+        setIsLoading(false);
+        setProgress(null);
+        worker.terminate();
+        workerRef.current = null;
+      } else if (msg.type === 'ERROR') {
         setError({
-          message: err.message,
-          isGroup: err.code === 'GROUP_CHAT',
+          message: msg.message,
+          isGroup: msg.code === 'GROUP_CHAT',
         });
-      } else {
-        setError({
-          message: 'Something went wrong while reading this file. Please try another .txt or .zip export.',
-        });
+        setIsLoading(false);
+        setProgress(null);
+        worker.terminate();
+        workerRef.current = null;
       }
-    } finally {
+    };
+
+    worker.onerror = () => {
+      setError({
+        message: 'Something went wrong while processing this chat. Please try again.',
+      });
       setIsLoading(false);
-    }
+      setProgress(null);
+      worker.terminate();
+      workerRef.current = null;
+    };
+
+    worker.postMessage(request);
+  };
+
+  const handleFileSelected = (file: File) => {
+    runInWorker({ type: 'PROCESS_FILE', file });
   };
 
   const handleTryDemo = () => {
-    setError(null);
-    processChatText(DEMO_CHAT_TEXT);
+    runInWorker({ type: 'PROCESS_TEXT', text: DEMO_CHAT_TEXT });
   };
 
   if (stats) {
@@ -55,6 +83,7 @@ export function App() {
       onTryDemo={handleTryDemo}
       error={error}
       isLoading={isLoading}
+      progress={progress}
     />
   );
 }
